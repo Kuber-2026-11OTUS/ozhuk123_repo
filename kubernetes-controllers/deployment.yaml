@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homework-deployment
+  namespace: homework
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: homework
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: homework
+    spec:
+      nodeSelector:
+        homework: "true"
+      initContainers:
+      - name: init-index
+        image: busybox:1.37
+        command: ["sh", "-c"]
+        args:
+          - echo '<h1>Hello, Kubernetes! </h1>' > /init/index.html
+        volumeMounts:
+          - name: common-data
+            mountPath: /init 
+      containers:
+        - name: web-server
+          image: python:3.12-alpine
+          command: ["python"]
+          args: ["-m", "http.server", "8000", "--directory", "/homework"]
+          ports:
+            - containerPort: 8000
+          volumeMounts:
+          - name: common-data
+            mountPath: /homework   
+          lifecycle:
+            preStop: 
+              exec:
+                command: ["rm", "-f", "/homework/index.html"] 
+          readinessProbe:
+            exec:
+              command:
+                - test
+                - -f
+                - /homework/index.html
+            initialDelaySeconds: 2
+            periodSeconds: 6
+      volumes:
+        - name: common-data
+          emptyDir: {} 
